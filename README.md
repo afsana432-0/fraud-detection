@@ -3,6 +3,8 @@
 Finds fraud in 1.85 million simulated card payments, and picks who to check by **money saved**,
 not accuracy. Accuracy is misleading here: 99.6% of the test payments are honest.
 
+**[Try the live dashboard](https://fraud-detection-eukiazo5xtewg5tmsyfyns.streamlit.app/)**
+
 ![Dashboard comparing the model with a simple amount rule](screenshot.png)
 
 ## Results on held-back data
