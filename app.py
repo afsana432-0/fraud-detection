@@ -11,14 +11,17 @@ COLORS = {"Model": "#257de0", "Amount rule": "#f47230"}
 @st.cache_data
 def load():
     df = pd.read_parquet("test_scores.parquet")
-    days = (df.ts.max() - df.ts.min()).days + 1
+    day = df.ts.dt.date
+    days = day.nunique()
+    n = np.arange(1, 101) * days
+    fraud_amt = df.amt * df.is_fraud
+    total = fraud_amt.sum()
     curves = []
     for name, column in (("Model", "score"), ("Amount rule", "amt")):
-        top = df.sort_values(column, ascending=False)
-        n = np.arange(1, 101) * days
-        caught = top.is_fraud.cumsum().to_numpy()[n - 1]
-        saved = (top.amt * top.is_fraud).cumsum().to_numpy()[n - 1]
-        total = (df.amt * df.is_fraud).sum()
+        # Rank within each day, so the limit holds every day and not just on average
+        df[name] = df.groupby(day)[column].rank(method="first", ascending=False)
+        caught = df.is_fraud.groupby(df[name]).sum().cumsum().to_numpy()[:100]
+        saved = fraud_amt.groupby(df[name]).sum().cumsum().to_numpy()[:100]
         curves.append(pd.DataFrame({
             "Method": name, "Payments checked per day": n // days,
             "Fraud caught": caught / df.is_fraud.sum(), "Checks that find fraud": caught / n,
@@ -28,7 +31,9 @@ def load():
 
 df, days, curves = load()
 cutoff = float(open("cutoffs.txt").read().split()[1])
-planned = round((df.score >= cutoff).sum() / days)
+flagged = df.score >= cutoff
+per_day = flagged.groupby(df.ts.dt.date).sum()
+planned = round(per_day.mean())
 
 st.title("Card fraud detection")
 st.caption(f"{len(df):,} simulated card payments the model never saw in training, "
@@ -43,6 +48,11 @@ for box, name, style in ((a, "Fraud caught", "{:.0%}"), (b, "Checks that find fr
                          (c, "Total cost", "${:,.0f}")):
     box.metric(f"{name} (model)", style.format(model[name]))
     box.caption(f"Amount rule: {style.format(rule[name])}")
+
+no_limit = df.amt[(df.is_fraud == 1) & ~flagged].sum() + REVIEW_COST * flagged.sum()
+st.caption(f"Without a daily limit, the model's own cutoff averages {planned} checks a day, but up to "
+           f"{per_day.max()} on busy days. It catches {df.is_fraud[flagged].sum() / df.is_fraud.sum():.0%} "
+           f"of fraud and costs ${no_limit:,.0f}.")
 
 st.subheader("Total cost by number of checks")
 base = alt.Chart(curves).encode(
@@ -65,7 +75,7 @@ with st.expander("Show the numbers"):
     st.dataframe(curves, hide_index=True)
 
 st.subheader("Highest-risk payments")
-top = df.nlargest(checks * days, "score").head(200)
+top = df[df["Model"] <= checks].nlargest(200, "score")
 st.dataframe(pd.DataFrame({
     "Time": top.ts, "Amount": top.amt, "Category": top.category,
     "Times usual amount": top.amt_vs_card_avg.round(1), "Payments in last day": top.tx_last_day,

@@ -27,8 +27,10 @@ I ran the held-back test again after fixing the row order so that training repea
 choice was made from these scores. The model's cost was between $32,599 and $35,623 across those
 runs, and the table shows the final, repeatable one.
 
-The screenshot shows a higher cost for the rule because it gives both methods the same number of
-checks a day. In the table, each method uses its own best cutoff.
+**A fixed daily limit costs more.** The model's cutoff averages 17 checks a day, but fraud comes in
+bursts, so it needs up to 44 on busy days. The dashboard and screenshot show a strict limit instead: at
+17 checks every day, the model catches 85% of fraud and costs $149,752. The rule catches 37% and costs
+$355,297.
 
 **Simulated A/B test:** cards split at random between the rule and the model. The model cost
 $71.01 less per card (95% interval $55.77 to $86.26). Giving both groups the rule raised a false
